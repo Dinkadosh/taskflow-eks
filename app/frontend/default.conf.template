@@ -1,0 +1,38 @@
+# The official nginx image fills in ${BACKEND_URL} from an environment
+# variable when the container starts (only variables that are set, so
+# nginx's own $uri / $host stay untouched).
+
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    # The web page itself
+    location / {
+        try_files $uri /index.html;
+    }
+
+    # Reverse proxy: /api/* goes to the backend service
+    location /api/ {
+        proxy_pass ${BACKEND_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # Kubernetes liveness/readiness probe target
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+}
+
+# Internal port for metrics: nginx-prometheus-exporter reads this
+# and turns it into Prometheus metrics. Not exposed outside the pod.
+server {
+    listen 8081;
+    location = /nginx_status {
+        stub_status;
+        access_log off;
+    }
+}

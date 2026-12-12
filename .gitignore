@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.db
+
+# Secrets - never commit these
+.env
+*.pem
+*.tfvars
+!example.tfvars
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Helm
+charts/*/charts/
+charts/*/Chart.lock
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

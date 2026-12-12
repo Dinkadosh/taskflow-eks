@@ -1,0 +1,46 @@
+# Run the whole app on your laptop:   docker compose up --build
+# Then open http://localhost:8080
+#
+# This is for local development only. In production the same images run
+# on Kubernetes (EKS), deployed with Helm charts.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app        # local-only password; in EKS it comes from AWS Secrets Manager
+      POSTGRES_DB: tasks
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # data survives `docker compose down`
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d tasks"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./app/backend
+    environment:
+      DB_HOST: db                   # the service name works as a hostname
+      DB_PORT: "5432"
+      DB_USER: app
+      DB_PASSWORD: app
+      DB_NAME: tasks
+    depends_on:
+      db:
+        condition: service_healthy  # wait until Postgres actually accepts connections
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./app/frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
