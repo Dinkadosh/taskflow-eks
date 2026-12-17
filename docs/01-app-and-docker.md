@@ -182,7 +182,17 @@ Prometheus עושה **pull**: הוא ניגש לנתיב הזה כל כמה שנ
 ב-Nginx זה עובד אחרת: הוא חושף מצב בסיסי (`stub_status`) בפורט 8081, ו-exporter שרץ לידו מתרגם את זה לפורמט של Prometheus.
 </details>
 
-<details><summary><b>12. מה ההבדל בין CMD ל-ENTRYPOINT?</b></summary>
+<details><summary><b>12. ספר על בעיה שנתקלת בה ואיך פתרת אותה.</b></summary>
+
+(סיפור אמיתי מהפרויקט, ומראיינים אוהבים שאלות כאלה.)
+בדקתי את נקודת המטריקות של Nginx בתוך הקונטיינר עם `wget http://localhost:8081/nginx_status` וקיבלתי **Connection refused**, למרות ש-Nginx רץ ופורט 8080 עבד.
+**איך חקרתי:** בדקתי בקובץ ההגדרות שבתוך הקונטיינר (`grep listen`) ש-Nginx אכן מאזין על 8081. אחר כך ניסיתי `127.0.0.1` במקום `localhost`, וזה עבד.
+**הסיבה:** ב-Alpine Linux השם `localhost` מתורגם קודם ל-`::1` (IPv6), אבל Nginx האזין רק ב-IPv4.
+**הפתרון:** להשתמש ב-`127.0.0.1` בכתובת שה-exporter קורא ממנה. לא הוספתי האזנה ב-IPv6, כי בסביבות שבהן IPv6 כבוי Nginx פשוט לא היה עולה.
+**הלקח:** כש-"localhost לא עובד", כדאי לבדוק IPv4 מול IPv6.
+</details>
+
+<details><summary><b>13. מה ההבדל בין CMD ל-ENTRYPOINT?</b></summary>
 
 `ENTRYPOINT` הוא הפקודה הקבועה. `CMD` הוא ברירת מחדל שאפשר לדרוס כשמריצים את הקונטיינר (`docker run image <פקודה אחרת>`).
 אצלי יש רק `CMD`, כי ככה קל להריץ זמנית פקודה אחרת לצורך debug.
