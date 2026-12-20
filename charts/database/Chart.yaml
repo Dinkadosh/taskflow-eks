@@ -1,0 +1,14 @@
+# "Wrapper chart": we don't write a PostgreSQL StatefulSet ourselves.
+# We reuse Bitnami's battle-tested chart as a dependency and only
+# override its values (in values.yaml, under the "postgresql:" key).
+apiVersion: v2
+name: database
+description: TaskFlow PostgreSQL (wrapper around the Bitnami chart)
+type: application
+version: 0.1.0
+appVersion: "18"
+
+dependencies:
+  - name: postgresql
+    version: "18.x.x"     # pinned to major version 18; minor/patch updates allowed
+    repository: oci://registry-1.docker.io/bitnamicharts

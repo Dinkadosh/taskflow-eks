@@ -1,0 +1,56 @@
+# Default values = local development (minikube).
+# Production overrides live in the values/ folder (used by Helmfile).
+
+replicaCount: 2
+
+image:
+  repository: taskflow-backend
+  tag: ""                 # empty = use appVersion from Chart.yaml
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8000
+
+ingress:
+  enabled: false
+  className: alb
+  host: ""                # e.g. api.example.com
+  annotations: {}
+
+# Database connection.
+# Non-secret values -> ConfigMap (created by this chart).
+# Username/password -> an existing Secret. Locally we create it by hand;
+# on EKS, ExternalSecrets creates it from AWS Secrets Manager.
+database:
+  host: database-postgresql   # Service created by the Bitnami chart
+  port: "5432"
+  name: tasks
+  existingSecret: db-credentials
+  usernameKey: username
+  passwordKey: password
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+nodeAffinity:
+  enabled: true
+  key: role
+  value: app
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPU: 70
+  targetMemory: 80
+
+metrics:
+  serviceMonitor:
+    enabled: false        # needs Prometheus Operator CRDs (phase 3)
+    interval: 30s

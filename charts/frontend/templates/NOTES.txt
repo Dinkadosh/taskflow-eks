@@ -1,0 +1,9 @@
+TaskFlow frontend "{{ .Release.Name }}" is deployed in namespace "{{ .Release.Namespace }}".
+
+{{- if .Values.ingress.enabled }}
+Open: http://{{ .Values.ingress.host }}
+{{- else }}
+Open it locally:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "frontend.fullname" . }} 8080:{{ .Values.service.port }}
+  then browse to http://localhost:8080
+{{- end }}

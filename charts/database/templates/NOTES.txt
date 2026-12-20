@@ -1,0 +1,6 @@
+TaskFlow database "{{ .Release.Name }}" (PostgreSQL via Bitnami) is deployed in "{{ .Release.Namespace }}".
+
+It should run ONLY on a node labeled role=db. Check:
+  kubectl get pods -n {{ .Release.Namespace }} -o wide
+
+Connect from inside the cluster:  {{ .Release.Name }}-postgresql:5432

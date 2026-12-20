@@ -34,7 +34,7 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 ## Roadmap
 
 - [x] **Phase 1** — Application, Dockerfiles, docker-compose, tests
-- [ ] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local cluster
+- [x] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local 3-node minikube cluster with node separation
 - [ ] **Phase 3** — Helmfile, Prometheus + Grafana, HPA/VPA (local)
 - [ ] **Phase 4** — EKS infrastructure with Terraform (VPC, node groups, IRSA, S3, Secrets Manager)
 - [ ] **Phase 5** — ExternalSecrets, ExternalDNS, Karpenter, backups to S3
@@ -60,12 +60,44 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
+## Run on Kubernetes (local, minikube)
+
+A 3-node cluster that mirrors the EKS layout: two `role=app` nodes and one `role=db` node tainted `workload=database:NoSchedule`.
+
+```bash
+minikube start -p taskflow --driver=docker --nodes 3
+kubectl label node taskflow taskflow-m02 role=app
+kubectl label node taskflow-m03 role=db
+kubectl taint node taskflow-m03 workload=database:NoSchedule
+
+docker build -t taskflow-backend:1.0.0 app/backend
+docker build -t taskflow-frontend:1.0.0 app/frontend
+minikube -p taskflow image load taskflow-backend:1.0.0
+minikube -p taskflow image load taskflow-frontend:1.0.0
+
+kubectl create namespace production
+kubectl create secret generic db-credentials -n production \
+  --from-literal=username=app --from-literal=password=<pw> --from-literal=postgres-password=<admin-pw>
+
+helm dependency update charts/database
+helm install database charts/database -n production --wait
+helm install backend  charts/backend  -n production --wait
+helm install frontend charts/frontend -n production --wait
+
+kubectl get pods -n production -o wide   # DB on the db node, apps on app nodes
+kubectl port-forward -n production svc/frontend 8080:80
+```
+
 ## Repository Layout
 
 ```
 app/
   backend/     FastAPI service (health, readiness, metrics endpoints) + tests
   frontend/    Static UI served by Nginx, reverse-proxies /api to the backend
+charts/
+  frontend/    Deployment (+ nginx exporter sidecar), Service, Ingress, HPA, ServiceMonitor
+  backend/     Deployment, ConfigMap, Secret reference, Service, Ingress, HPA, ServiceMonitor
+  database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity)
 docs/          Design notes per phase
 docker-compose.yml
 ```

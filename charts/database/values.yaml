@@ -1,0 +1,57 @@
+# Everything under "postgresql:" is passed to the Bitnami subchart.
+# See all options:  helm show values oci://registry-1.docker.io/bitnamicharts/postgresql
+postgresql:
+  auth:
+    username: app
+    database: tasks
+    # Passwords are NOT written here. They come from an existing Secret:
+    # locally we create it with kubectl; on EKS, ExternalSecrets creates it.
+    existingSecret: db-credentials
+    secretKeys:
+      adminPasswordKey: postgres-password
+      userPasswordKey: password
+
+  primary:
+    persistence:
+      enabled: true
+      storageClass: ""    # "" = cluster default (minikube: standard). EKS: gp3
+      size: 8Gi
+
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+
+    # Taint on db nodes = "keep out". The toleration lets ONLY this pod in.
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: database
+        effect: NoSchedule
+
+    # The toleration allows the db node; the affinity REQUIRES it.
+    # "required" = hard rule: the database never runs on an app node.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: role
+                  operator: In
+                  values: ["db"]
+
+  # LOCAL ONLY (minikube multi-node): the local disk folder is created owned
+  # by root, but Postgres runs as a regular user -> "Permission denied".
+  # This init container fixes the folder owner before Postgres starts.
+  # On EKS (EBS gp3 disks) it is not needed - production values turn it off.
+  volumePermissions:
+    enabled: true
+
+  # postgres-exporter sidecar: exposes database metrics for Prometheus
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: false      # needs Prometheus Operator CRDs (phase 3)

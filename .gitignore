@@ -16,9 +16,9 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 
-# Helm
+# Helm: downloaded subcharts (re-created by `helm dependency build`).
+# Chart.lock IS committed - it pins the exact dependency version.
 charts/*/charts/
-charts/*/Chart.lock
 
 # Editors / OS
 .vscode/

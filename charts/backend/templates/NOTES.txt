@@ -1,0 +1,8 @@
+TaskFlow backend "{{ .Release.Name }}" is deployed in namespace "{{ .Release.Namespace }}".
+
+It reads its database password from the Secret "{{ .Values.database.existingSecret }}".
+If pods are not Ready, check:  kubectl get secret {{ .Values.database.existingSecret }} -n {{ .Release.Namespace }}
+
+Try the API locally:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "backend.fullname" . }} 8000:{{ .Values.service.port }}
+  then browse to http://localhost:8000/docs

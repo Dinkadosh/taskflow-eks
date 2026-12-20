@@ -1,0 +1,51 @@
+# Default values = local development (minikube).
+# Production overrides live in the values/ folder (used by Helmfile).
+
+replicaCount: 2
+
+image:
+  repository: taskflow-frontend
+  tag: ""                 # empty = use appVersion from Chart.yaml
+  pullPolicy: IfNotPresent
+
+# Where Nginx forwards /api requests (the backend Service name + port)
+backendUrl: http://backend:8000
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: alb          # AWS Load Balancer Controller on EKS
+  host: ""                # e.g. app.example.com
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# Soft preference for nodes labeled role=app ("preferred", not "required"):
+# if app nodes are full, the pod can still run elsewhere instead of waiting.
+nodeAffinity:
+  enabled: true
+  key: role
+  value: app
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPU: 70           # % of the CPU request
+  targetMemory: 80        # % of the memory request
+
+metrics:
+  enabled: true           # adds the nginx-prometheus-exporter sidecar
+  exporterImage: nginx/nginx-prometheus-exporter:1.4.2
+  serviceMonitor:
+    enabled: false        # needs Prometheus Operator CRDs (phase 3)
+    interval: 30s
