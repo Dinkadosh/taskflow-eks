@@ -1,0 +1,36 @@
+# Load test: 6 pods, each hammering the backend API in a loop for 4 minutes.
+# Used to prove the HPA adds backend pods under load.
+#
+#   kubectl apply -f tests/load-test.yaml
+#   kubectl get hpa -n production -w        # watch replicas go up
+#   kubectl delete -f tests/load-test.yaml  # stop the load
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-test
+  namespace: production
+spec:
+  parallelism: 6
+  completions: 6
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - |
+              end=$(( $(date +%s) + 240 ))
+              while [ "$(date +%s)" -lt "$end" ]; do
+                wget -q -O /dev/null http://backend:8000/api/tasks
+              done
+          resources:
+            requests:
+              cpu: 50m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 32Mi

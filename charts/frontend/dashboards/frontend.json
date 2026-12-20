@@ -1,0 +1,36 @@
+{
+  "title": "TaskFlow - Frontend",
+  "uid": "taskflow-frontend",
+  "tags": ["taskflow"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "timeseries", "title": "Request rate (req/s)",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{pod}}",
+        "expr": "sum by (pod) (rate(nginx_http_requests_total{job=\"frontend\"}[5m]))" }]
+    },
+    {
+      "type": "timeseries", "title": "Active connections",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{pod}}",
+        "expr": "sum by (pod) (nginx_connections_active{job=\"frontend\"})" }]
+    },
+    {
+      "type": "stat", "title": "Nginx pods up",
+      "gridPos": { "x": 0, "y": 8, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(nginx_up{job=\"frontend\"})" }]
+    },
+    {
+      "type": "text", "title": "Note",
+      "gridPos": { "x": 6, "y": 8, "w": 18, "h": 5 },
+      "options": { "mode": "markdown", "content": "Nginx's basic status page reports requests and connections only. Error rate and latency for API calls are on the **TaskFlow - Backend** dashboard; on EKS the ALB also reports them per target." }
+    }
+  ]
+}

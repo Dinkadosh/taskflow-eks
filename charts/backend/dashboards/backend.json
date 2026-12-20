@@ -1,0 +1,50 @@
+{
+  "title": "TaskFlow - Backend",
+  "uid": "taskflow-backend",
+  "tags": ["taskflow"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "timeseries", "title": "Request rate (req/s) by status",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{status}}",
+        "expr": "sum by (status) (rate(http_requests_total{job=\"backend\"}[5m]))" }]
+    },
+    {
+      "type": "timeseries", "title": "Error rate (% of 5xx)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "targets": [{ "refId": "A", "legendFormat": "errors",
+        "expr": "100 * (sum(rate(http_requests_total{job=\"backend\",status=\"5xx\"}[5m])) or vector(0)) / sum(rate(http_requests_total{job=\"backend\"}[5m]))" }]
+    },
+    {
+      "type": "timeseries", "title": "Latency (p50 / p95 / p99)",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"backend\"}[5m])))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"backend\"}[5m])))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"backend\"}[5m])))" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Active requests (in progress)",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "in progress",
+        "expr": "sum(http_requests_inprogress{job=\"backend\"})" }]
+    },
+    {
+      "type": "stat", "title": "Backend pods up",
+      "gridPos": { "x": 0, "y": 16, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(up{job=\"backend\"})" }]
+    }
+  ]
+}

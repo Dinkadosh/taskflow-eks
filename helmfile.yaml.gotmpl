@@ -1,0 +1,85 @@
+# Helmfile: ONE file that declares every Helm release in the cluster.
+#
+#   helmfile -e local lint     # check everything
+#   helmfile -e local diff     # preview changes (like "git diff" for the cluster)
+#   helmfile -e local sync     # install / upgrade everything, in dependency order
+#   helmfile -e local destroy  # remove everything
+#
+# Environments:  local = minikube on my laptop,  production = AWS EKS (phase 4+)
+# (.gotmpl extension = Helmfile renders Go template expressions in this file,
+#  e.g. the environment name in the values paths below)
+
+environments:
+  local: {}
+  production: {}
+
+---
+repositories:
+  - name: prometheus-community
+    url: https://prometheus-community.github.io/helm-charts
+  - name: metrics-server
+    url: https://kubernetes-sigs.github.io/metrics-server/
+  - name: fairwinds-stable
+    url: https://charts.fairwinds.com/stable
+
+helmDefaults:
+  wait: true              # wait until pods are Ready before moving on
+  timeout: 600
+  createNamespace: true
+
+# Environment-specific values files are optional: if values/<env>/x.yaml
+# doesn't exist, Helmfile just uses the shared one.
+missingFileHandler: Info
+
+releases:
+  # ---------- Platform (cluster add-ons) ----------
+  - name: kube-prometheus-stack          # Prometheus + Grafana + Alertmanager
+    namespace: monitoring
+    chart: prometheus-community/kube-prometheus-stack
+    version: 96.9.1
+    values:
+      - values/kube-prometheus-stack.yaml
+      - values/{{ .Environment.Name }}/kube-prometheus-stack.yaml
+
+  - name: metrics-server                 # CPU/memory usage -> needed by HPA and `kubectl top`
+    namespace: kube-system
+    chart: metrics-server/metrics-server
+    version: 3.14.0
+    values:
+      - values/{{ .Environment.Name }}/metrics-server.yaml
+
+  - name: vpa                            # Vertical Pod Autoscaler (recommender only)
+    namespace: vpa
+    chart: fairwinds-stable/vpa
+    version: 5.2.2
+    values:
+      - values/vpa.yaml
+
+  # ---------- Application (deploy order: database -> backend -> frontend) ----------
+  - name: database
+    namespace: production
+    chart: ./charts/database
+    needs:
+      - monitoring/kube-prometheus-stack # ServiceMonitor/PrometheusRule types must exist first
+      - vpa/vpa                          # VerticalPodAutoscaler type must exist first
+    values:
+      - values/database.yaml
+      - values/{{ .Environment.Name }}/database.yaml
+
+  - name: backend
+    namespace: production
+    chart: ./charts/backend
+    needs:
+      - production/database
+    values:
+      - values/backend.yaml
+      - values/{{ .Environment.Name }}/backend.yaml
+
+  - name: frontend
+    namespace: production
+    chart: ./charts/frontend
+    needs:
+      - production/backend
+    values:
+      - values/frontend.yaml
+      - values/{{ .Environment.Name }}/frontend.yaml

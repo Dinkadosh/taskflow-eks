@@ -1,0 +1,16 @@
+# Shared frontend settings (all environments)
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPU: 70
+  targetMemory: 80
+
+verticalAutoscaling:
+  enabled: true           # "Off" mode: recommendations only
+
+metrics:
+  serviceMonitor:
+    enabled: true
+  dashboard:
+    enabled: true

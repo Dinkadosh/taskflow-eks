@@ -1,0 +1,9 @@
+# We use VPA only in "Off" mode (recommendations), so we need just the
+# recommender. The updater (restarts pods) and admission controller
+# (rewrites pod requests) stay off.
+recommender:
+  enabled: true
+updater:
+  enabled: false
+admissionController:
+  enabled: false

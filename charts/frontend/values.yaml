@@ -43,9 +43,16 @@ autoscaling:
   targetCPU: 70           # % of the CPU request
   targetMemory: 80        # % of the memory request
 
+# VPA in "Off" mode (recommendations only). Needs the VPA CRDs installed.
+verticalAutoscaling:
+  enabled: false
+
 metrics:
   enabled: true           # adds the nginx-prometheus-exporter sidecar
   exporterImage: nginx/nginx-prometheus-exporter:1.4.2
+  # These need kube-prometheus-stack installed; helmfile turns them on.
   serviceMonitor:
-    enabled: false        # needs Prometheus Operator CRDs (phase 3)
+    enabled: false
     interval: 30s
+  dashboard:
+    enabled: false        # Grafana dashboard as a ConfigMap

@@ -54,4 +54,13 @@ postgresql:
   metrics:
     enabled: true
     serviceMonitor:
-      enabled: false      # needs Prometheus Operator CRDs (phase 3)
+      enabled: false      # needs kube-prometheus-stack; helmfile turns it on
+
+# ---- Our own additions (templates/ of this wrapper chart) ----
+# Off by default; helmfile turns them on (values/database.yaml).
+verticalAutoscaling:
+  enabled: false          # VPA "Off" mode for the StatefulSet
+dashboard:
+  enabled: false          # Grafana dashboard ConfigMap
+prometheusRule:
+  enabled: false          # PostgresDown / disk almost full alerts

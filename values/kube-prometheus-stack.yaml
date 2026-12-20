@@ -1,0 +1,36 @@
+# Shared settings for Prometheus + Grafana + Alertmanager (all environments).
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    # IMPORTANT: by default Prometheus only picks up ServiceMonitors/rules that
+    # carry its own Helm release label - ours would be silently ignored.
+    # "false" = discover them in every namespace, whatever their labels.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+grafana:
+  # Admin password comes from a Secret, never from this file.
+  # local: created by hand with kubectl;  production: by ExternalSecrets.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  # Load dashboards from ConfigMaps labeled grafana_dashboard=1 (our charts create them)
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+
+# Control-plane components we cannot scrape: on EKS AWS manages them for us
+# (and on minikube they only listen on localhost). Without this, Prometheus
+# shows them as "down" and fires false alerts.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false

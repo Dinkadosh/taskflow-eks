@@ -35,7 +35,7 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 
 - [x] **Phase 1** — Application, Dockerfiles, docker-compose, tests
 - [x] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local 3-node minikube cluster with node separation
-- [ ] **Phase 3** — Helmfile, Prometheus + Grafana, HPA/VPA (local)
+- [x] **Phase 3** — Helmfile (one-command deploy), Prometheus + Grafana dashboards + alerts, HPA (load-tested 2→10 pods) and VPA
 - [ ] **Phase 4** — EKS infrastructure with Terraform (VPC, node groups, IRSA, S3, Secrets Manager)
 - [ ] **Phase 5** — ExternalSecrets, ExternalDNS, Karpenter, backups to S3
 - [ ] **Phase 6** — CI/CD pipeline
@@ -79,13 +79,24 @@ kubectl create namespace production
 kubectl create secret generic db-credentials -n production \
   --from-literal=username=app --from-literal=password=<pw> --from-literal=postgres-password=<admin-pw>
 
-helm dependency update charts/database
-helm install database charts/database -n production --wait
-helm install backend  charts/backend  -n production --wait
-helm install frontend charts/frontend -n production --wait
+kubectl create namespace monitoring
+kubectl create secret generic grafana-admin -n monitoring \
+  --from-literal=admin-user=admin --from-literal=admin-password=<pw>
+
+# Everything (Prometheus/Grafana, metrics-server, VPA, database, backend, frontend)
+# in dependency order, with one command:
+helmfile -e local sync
 
 kubectl get pods -n production -o wide   # DB on the db node, apps on app nodes
 kubectl port-forward -n production svc/frontend 8080:80
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+```
+
+Load test (HPA scales the backend from 2 to 10 pods):
+
+```bash
+kubectl apply -f tests/load-test.yaml
+kubectl get hpa -n production -w
 ```
 
 ## Repository Layout
@@ -98,6 +109,9 @@ charts/
   frontend/    Deployment (+ nginx exporter sidecar), Service, Ingress, HPA, ServiceMonitor
   backend/     Deployment, ConfigMap, Secret reference, Service, Ingress, HPA, ServiceMonitor
   database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity)
+values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
+tests/         Load test for the HPA
 docs/          Design notes per phase
+helmfile.yaml.gotmpl   All releases + environments, deployed with one command
 docker-compose.yml
 ```

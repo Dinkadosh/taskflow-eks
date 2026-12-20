@@ -41,7 +41,12 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="TaskFlow API", lifespan=lifespan)
-Instrumentator().instrument(app).expose(app, include_in_schema=False)
+# Exposes http_requests_total, http_request_duration_seconds (histogram) and
+# http_requests_inprogress (requests being handled right now).
+Instrumentator(
+    should_instrument_requests_inprogress=True,
+    excluded_handlers=["/metrics", "/healthz", "/readyz"],  # don't count probes/scrapes as traffic
+).instrument(app).expose(app, include_in_schema=False)
 
 
 class TaskCreate(BaseModel):

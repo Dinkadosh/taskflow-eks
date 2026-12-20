@@ -50,7 +50,18 @@ autoscaling:
   targetCPU: 70
   targetMemory: 80
 
+# VPA in "Off" mode (recommendations only). Needs the VPA CRDs installed.
+verticalAutoscaling:
+  enabled: false
+
+# The 3 switches below need kube-prometheus-stack installed (its CRDs).
+# They are off by default so the chart also installs on a bare cluster;
+# helmfile turns them on (values/backend.yaml).
 metrics:
   serviceMonitor:
-    enabled: false        # needs Prometheus Operator CRDs (phase 3)
+    enabled: false
     interval: 30s
+  dashboard:
+    enabled: false        # Grafana dashboard as a ConfigMap
+  prometheusRule:
+    enabled: false        # alert rules

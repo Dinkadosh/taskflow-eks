@@ -1,0 +1,13 @@
+{{- if .Values.dashboard.enabled }}
+# Grafana's sidecar loads every ConfigMap labeled grafana_dashboard=1.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    grafana_dashboard: "1"
+data:
+  database.json: |-
+{{ .Files.Get "dashboards/database.json" | indent 4 }}
+{{- end }}

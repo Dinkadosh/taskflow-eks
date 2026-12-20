@@ -1,0 +1,4 @@
+# minikube's kubelets use self-signed certificates, so metrics-server
+# can't verify them. LOCAL ONLY - never do this on a real cluster.
+args:
+  - --kubelet-insecure-tls

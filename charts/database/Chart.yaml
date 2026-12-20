@@ -5,7 +5,7 @@ apiVersion: v2
 name: database
 description: TaskFlow PostgreSQL (wrapper around the Bitnami chart)
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "18"
 
 dependencies:

@@ -1,0 +1,16 @@
+{{- if .Values.verticalAutoscaling.enabled }}
+# VPA in "Off" mode = recommendations only (HPA is the one that scales).
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: {{ include "frontend.fullname" . }}
+  labels:
+    {{- include "frontend.labels" . | nindent 4 }}
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "frontend.fullname" . }}
+  updatePolicy:
+    updateMode: "Off"
+{{- end }}

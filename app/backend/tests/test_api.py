@@ -26,3 +26,5 @@ def test_metrics_exposed(client):
     client.get("/api/tasks")
     body = client.get("/metrics").text
     assert "http_requests_total" in body
+    assert "http_requests_inprogress" in body
+    assert 'handler="/healthz"' not in body  # probes are not counted as traffic

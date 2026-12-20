@@ -1,0 +1,18 @@
+{{- if .Values.verticalAutoscaling.enabled }}
+# VPA in "Off" mode = recommendations only, it never restarts pods.
+# HPA already scales this Deployment on CPU/memory; if VPA also changed the
+# CPU/memory requests, the two would fight each other.
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: {{ include "backend.fullname" . }}
+  labels:
+    {{- include "backend.labels" . | nindent 4 }}
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "backend.fullname" . }}
+  updatePolicy:
+    updateMode: "Off"
+{{- end }}

@@ -1,0 +1,13 @@
+# EKS: keep Prometheus data on a real disk (EBS gp3), so it survives restarts.
+# (Locally Prometheus keeps data in memory/emptyDir - minikube multi-node
+#  local disks have permission issues, see docs/02.)
+prometheus:
+  prometheusSpec:
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi

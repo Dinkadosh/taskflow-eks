@@ -1,0 +1,7 @@
+# EKS: EBS gp3 disks, and no permission-fix init container (not needed on EBS).
+postgresql:
+  primary:
+    persistence:
+      storageClass: gp3
+  volumePermissions:
+    enabled: false

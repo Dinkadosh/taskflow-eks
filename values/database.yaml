@@ -1,0 +1,12 @@
+# Shared database settings (all environments)
+postgresql:
+  metrics:
+    serviceMonitor:
+      enabled: true
+
+verticalAutoscaling:
+  enabled: true           # "Off" mode: recommendations only
+dashboard:
+  enabled: true
+prometheusRule:
+  enabled: true

@@ -1,0 +1,15 @@
+{{- if .Values.metrics.dashboard.enabled }}
+# Grafana's sidecar watches for ConfigMaps with the label grafana_dashboard=1
+# and loads them automatically. Because the dashboard lives in Git and in a
+# ConfigMap, it survives Grafana restarts.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "backend.fullname" . }}-dashboard
+  labels:
+    {{- include "backend.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  backend.json: |-
+{{ .Files.Get "dashboards/backend.json" | indent 4 }}
+{{- end }}

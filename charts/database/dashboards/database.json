@@ -1,0 +1,53 @@
+{
+  "title": "TaskFlow - Database",
+  "uid": "taskflow-database",
+  "tags": ["taskflow"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "stat", "title": "PostgreSQL up",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "max(pg_up)" }]
+    },
+    {
+      "type": "stat", "title": "Database size",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "targets": [{ "refId": "A", "expr": "max(pg_database_size_bytes{datname=\"tasks\"})" }]
+    },
+    {
+      "type": "timeseries", "title": "Connections",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "connections",
+        "expr": "sum(pg_stat_database_numbackends{datname=\"tasks\"})" }]
+    },
+    {
+      "type": "timeseries", "title": "Transactions per second (query rate)",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "commits",   "expr": "sum(rate(pg_stat_database_xact_commit{datname=\"tasks\"}[5m]))" },
+        { "refId": "B", "legendFormat": "rollbacks", "expr": "sum(rate(pg_stat_database_xact_rollback{datname=\"tasks\"}[5m]))" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Disk usage of the data volume (%)",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "targets": [{ "refId": "A", "legendFormat": "{{persistentvolumeclaim}}",
+        "expr": "100 * kubelet_volume_stats_used_bytes{persistentvolumeclaim=~\"data-database-postgresql-.*\"} / kubelet_volume_stats_capacity_bytes{persistentvolumeclaim=~\"data-database-postgresql-.*\"}" }]
+    },
+    {
+      "type": "text", "title": "Note",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "options": { "mode": "markdown", "content": "Single PostgreSQL instance - no replicas, so there is no replication lag to show. Enabling Bitnami read replicas would add it." }
+    }
+  ]
+}
