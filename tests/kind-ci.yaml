@@ -1,0 +1,14 @@
+# Temporary cluster used by the CI pipeline (.github/workflows/ci.yml).
+# kind = "Kubernetes IN Docker": each node is a Docker container, so a whole
+# cluster starts in ~1 minute on a GitHub runner and is thrown away after.
+# Locally we use minikube (as in the course); in CI kind is the standard choice.
+#
+#   taskflow-ci-control-plane  - Kubernetes itself
+#   taskflow-ci-worker         - role=app   (frontend, backend)
+#   taskflow-ci-worker2        - role=db + taint (database only)
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
