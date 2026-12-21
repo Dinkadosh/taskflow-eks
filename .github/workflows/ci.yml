@@ -68,6 +68,7 @@ jobs:
     needs: [test, lint]
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false        # one image failing must not cancel the other's scan
       matrix:
         service: [backend, frontend]
     steps:
