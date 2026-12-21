@@ -43,6 +43,23 @@ nodeAffinity:
   key: role
   value: app
 
+# ---- High availability: all three were found by the chaos tests ----
+# (tests/chaos-test.sh, docs/06-chaos-testing.md)
+
+# When Kubernetes stops a pod, the Service needs a moment to stop sending it
+# traffic. Sleeping first = the pod keeps answering until traffic has moved away.
+gracefulShutdown:
+  preStopSleepSeconds: 5
+
+# Never evict below this many pods on purpose (node drain, cluster upgrade).
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Put the replicas on different nodes, so one node going down can't take them all.
+topologySpread:
+  enabled: true
+
 autoscaling:
   enabled: false
   minReplicas: 2

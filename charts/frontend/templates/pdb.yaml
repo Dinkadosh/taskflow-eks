@@ -1,0 +1,17 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+# PodDisruptionBudget: a "do not go below" rule for VOLUNTARY disruptions
+# (kubectl drain, node upgrades, Karpenter consolidation). The drain waits
+# instead of evicting the last pods. It does not help against a node crash -
+# that is what the replicas on different nodes (topologySpread) are for.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "frontend.fullname" . }}
+  labels:
+    {{- include "frontend.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "frontend.selectorLabels" . | nindent 6 }}
+{{- end }}

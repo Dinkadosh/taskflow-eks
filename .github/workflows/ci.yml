@@ -122,6 +122,7 @@ jobs:
       - name: Same node layout as production (labels + taint)
         run: |
           kubectl label node taskflow-ci-worker  role=app
+          kubectl label node taskflow-ci-worker3 role=app
           kubectl label node taskflow-ci-worker2 role=db
           kubectl taint node taskflow-ci-worker2 workload=database:NoSchedule
 
@@ -179,6 +180,9 @@ jobs:
 
       - name: Backup & restore drill (backup -> delete all rows -> restore -> verify)
         run: bash tests/backup-restore-test.sh production
+
+      - name: Chaos tests (kill pods, drain a node, kill the database)
+        run: bash tests/chaos-test.sh production
 
       - name: Debug info (only if something failed)
         if: failure()

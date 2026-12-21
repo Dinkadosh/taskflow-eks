@@ -6,9 +6,11 @@
 #   taskflow-ci-control-plane  - Kubernetes itself
 #   taskflow-ci-worker         - role=app   (frontend, backend)
 #   taskflow-ci-worker2        - role=db + taint (database only)
+#   taskflow-ci-worker3        - role=app   (a 2nd app node, so the chaos test can drain one)
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
   - role: control-plane
+  - role: worker
   - role: worker
   - role: worker

@@ -31,10 +31,25 @@ spec:
                     operator: In
                     values: [{{ .Values.nodeAffinity.value | quote }}]
       {{- end }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: 1                         # at most 1 pod difference between nodes
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule   # a rule: "ScheduleAnyway" was ignored in the chaos test
+          nodeTaintsPolicy: Honor            # don't count the tainted db node
+          matchLabelKeys: [pod-template-hash] # count only pods of the NEW version during a rollout
+          labelSelector:
+            matchLabels:
+              {{- include "backend.selectorLabels" . | nindent 14 }}
+      {{- end }}
       containers:
         - name: api
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          lifecycle:
+            preStop:
+              sleep:                       # built-in sleep action: no shell needed
+                seconds: {{ .Values.gracefulShutdown.preStopSleepSeconds }}
           # DB_HOST, DB_PORT, DB_NAME from the ConfigMap
           envFrom:
             - configMapRef:
