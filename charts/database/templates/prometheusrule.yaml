@@ -25,4 +25,21 @@ spec:
             severity: warning
           annotations:
             summary: Database disk is more than 85% full
+        {{- if .Values.backup.enabled }}
+        # A backup nobody checks is not a backup: alert if it fails or stops running.
+        - alert: DatabaseBackupFailed
+          expr: |
+            max(kube_job_status_failed{namespace="{{ .Release.Namespace }}", job_name=~"{{ .Release.Name }}-backup-.*"}) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: A database backup Job failed (kubectl logs -n {{ .Release.Namespace }} job/<name> --all-containers)
+        - alert: DatabaseBackupTooOld
+          expr: |
+            time() - max(kube_cronjob_status_last_successful_time{namespace="{{ .Release.Namespace }}", cronjob="{{ .Release.Name }}-backup"}) > 26 * 3600
+          labels:
+            severity: critical
+          annotations:
+            summary: No successful database backup in the last 26 hours
+        {{- end }}
 {{- end }}

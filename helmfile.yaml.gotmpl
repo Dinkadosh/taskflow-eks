@@ -55,6 +55,11 @@ releases:
     values:
       - values/vpa.yaml
 
+  - name: s3-local                       # LOCAL ONLY: S3-compatible storage for DB backups
+    namespace: storage                   # (on AWS the backups go to a real S3 bucket)
+    chart: ./charts/s3-local
+    installed: {{ eq .Environment.Name "local" }}
+
   # ---------- Application (deploy order: database -> backend -> frontend) ----------
   - name: database
     namespace: production

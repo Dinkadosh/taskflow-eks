@@ -1,0 +1,2 @@
+Local S3 (SeaweedFS) is running: http://{{ .Release.Name }}.{{ .Release.Namespace }}:8333
+Buckets: {{ join ", " .Values.buckets }}

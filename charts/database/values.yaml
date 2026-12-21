@@ -64,3 +64,31 @@ dashboard:
   enabled: false          # Grafana dashboard ConfigMap
 prometheusRule:
   enabled: false          # PostgresDown / disk almost full alerts
+
+# ---- Backups: pg_dump -> S3, and restore from S3 ----
+# Same code for local and AWS. Only "where is S3 and how do I log in" changes:
+#   local (minikube): endpoint = our SeaweedFS service, keys from a Secret
+#   AWS (EKS):        endpoint = "" (real S3), no keys - IRSA gives the pod an IAM role
+backup:
+  enabled: false
+  schedule: "0 2 * * *"          # every day at 02:00 (cron syntax)
+  s3:
+    bucket: taskflow-backups
+    prefix: postgres              # folder inside the bucket
+    region: us-east-1
+    endpoint: ""                  # "" = real AWS S3; locally: http://s3-local.storage:8333
+    existingSecret: ""            # Secret with AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (local only)
+  serviceAccount:
+    annotations: {}               # EKS: eks.amazonaws.com/role-arn: <IAM role ARN> (IRSA)
+  # Which backup the restore Job uses: "" = the newest one in the bucket
+  restoreFile: ""
+  images:
+    postgres: postgres:18-alpine  # pg_dump/pg_restore - same major version as the server (18)
+    awsCli: amazon/aws-cli:2.44.6
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

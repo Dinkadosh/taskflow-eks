@@ -5,3 +5,13 @@ postgresql:
       storageClass: gp3
   volumePermissions:
     enabled: false
+
+# Backups: real S3 (no endpoint), and no keys - the backup ServiceAccount is linked
+# to an IAM role that may only write to the backup bucket (IRSA). Bucket + role +
+# lifecycle rules (IA 30d, Glacier 60d, delete 90d) are created by Terraform.
+backup:
+  s3:
+    region: us-east-1
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/taskflow-db-backup

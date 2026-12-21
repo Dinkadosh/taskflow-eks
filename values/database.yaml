@@ -10,3 +10,9 @@ dashboard:
   enabled: true
 prometheusRule:
   enabled: true
+
+# Daily pg_dump to S3 + a ready-made restore Job (see charts/database/templates/backup-*.yaml)
+backup:
+  enabled: true
+  s3:
+    bucket: taskflow-backups

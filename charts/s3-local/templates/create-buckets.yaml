@@ -1,0 +1,45 @@
+# Helm hook: runs once after install/upgrade and creates the buckets
+# (on AWS, Terraform creates the bucket instead).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-create-buckets
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create-buckets
+          image: {{ .Values.awsCliImage }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.existingSecret }}
+          env:
+            - name: AWS_ENDPOINT_URL
+              value: http://{{ .Release.Name }}:8333
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: HOME
+              value: /tmp
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              for i in $(seq 1 30); do aws s3 ls >/dev/null 2>&1 && break; echo "waiting for S3..."; sleep 3; done
+              {{- range .Values.buckets }}
+              aws s3api head-bucket --bucket {{ . }} 2>/dev/null || aws s3 mb s3://{{ . }}
+              {{- end }}
+              aws s3 ls

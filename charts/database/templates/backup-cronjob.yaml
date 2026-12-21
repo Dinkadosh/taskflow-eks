@@ -1,0 +1,73 @@
+{{- if .Values.backup.enabled }}
+# Daily database backup:
+#   1. "dump"   (init container, postgres image): pg_dump -> file in a shared folder
+#   2. "upload" (aws-cli image):                  file -> S3 bucket
+# Two small official images instead of one custom image with both tools.
+#
+# Run a backup now (without waiting for the schedule):
+#   kubectl create job backup-now --from=cronjob/{{ .Release.Name }}-backup -n {{ .Release.Namespace }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-backup
+  labels:
+    {{- include "database.backupLabels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid          # never two backups at the same time
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2                # retry twice, then the Job is "Failed" (-> alert)
+      activeDeadlineSeconds: 900     # a stuck backup is killed after 15 minutes
+      template:
+        metadata:
+          labels:
+            {{- include "database.backupLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          {{- include "database.backupScheduling" . | nindent 10 }}
+          initContainers:
+            - name: dump
+              image: {{ .Values.backup.images.postgres }}
+              {{- include "database.containerSecurity" . | nindent 14 }}
+              env:
+                {{- include "database.pgEnv" . | nindent 16 }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  FILE="${PGDATABASE}-$(date -u +%Y%m%d-%H%M%S).dump"
+                  echo "Dumping database '$PGDATABASE' from $PGHOST ..."
+                  pg_dump --format=custom --file="/work/$FILE"
+                  # Sanity check: can pg_restore read the file we just made?
+                  pg_restore --list "/work/$FILE" > /dev/null
+                  echo "$FILE" > /work/name
+                  ls -l "/work/$FILE"
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+          containers:
+            - name: upload
+              image: {{ .Values.backup.images.awsCli }}
+              {{- include "database.containerSecurity" . | nindent 14 }}
+              env:
+                {{- include "database.s3Env" . | nindent 16 }}
+              {{- include "database.s3EnvFrom" . | nindent 14 }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  FILE=$(cat /work/name)
+                  aws s3 cp "/work/$FILE" "$S3_TARGET/$FILE" --only-show-errors
+                  aws s3 ls "$S3_TARGET/$FILE"
+                  echo "Backup OK: $S3_TARGET/$FILE"
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+{{- end }}

@@ -1,0 +1,76 @@
+{{- if .Values.backup.enabled }}
+# Restore from S3. It is a CronJob that is SUSPENDED and never scheduled:
+# it only exists as a ready-made template, so a restore is one command:
+#
+#   kubectl create job restore-now --from=cronjob/{{ .Release.Name }}-restore -n {{ .Release.Namespace }}
+#
+#   1. "download" (init container, aws-cli): newest backup (or backup.restoreFile) -> shared folder
+#   2. "restore"  (postgres image):          pg_restore into the database, in ONE transaction
+#                                           (if anything fails, nothing is changed)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-restore
+  labels:
+    {{- include "database.backupLabels" . | nindent 4 }}
+spec:
+  suspend: true                      # never runs on its own
+  schedule: "0 0 31 2 *"             # Feb 31st = never (a schedule is mandatory)
+  jobTemplate:
+    spec:
+      backoffLimit: 0                # a failed restore must be looked at by a human, not retried
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            {{- include "database.backupLabels" . | nindent 12 }}
+            app.kubernetes.io/component: restore
+        spec:
+          {{- include "database.backupScheduling" . | nindent 10 }}
+          initContainers:
+            - name: download
+              image: {{ .Values.backup.images.awsCli }}
+              {{- include "database.containerSecurity" . | nindent 14 }}
+              env:
+                {{- include "database.s3Env" . | nindent 16 }}
+                - name: RESTORE_FILE
+                  value: {{ .Values.backup.restoreFile | quote }}
+              {{- include "database.s3EnvFrom" . | nindent 14 }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  FILE="$RESTORE_FILE"
+                  if [ -z "$FILE" ]; then
+                    # File names contain the date, so the last one alphabetically is the newest
+                    FILE=$(aws s3 ls "$S3_TARGET/" | awk '{print $4}' | grep '\.dump$' | sort | tail -n 1 || true)
+                  fi
+                  if [ -z "$FILE" ]; then echo "No backups found in $S3_TARGET"; exit 1; fi
+                  aws s3 cp "$S3_TARGET/$FILE" /work/restore.dump --only-show-errors
+                  echo "Downloaded $S3_TARGET/$FILE"
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+          containers:
+            - name: restore
+              image: {{ .Values.backup.images.postgres }}
+              {{- include "database.containerSecurity" . | nindent 14 }}
+              env:
+                {{- include "database.pgEnv" . | nindent 16 }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  echo "Restoring into database '$PGDATABASE' on $PGHOST ..."
+                  pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error \
+                    --dbname="$PGDATABASE" /work/restore.dump
+                  echo "Restore OK. Tables now:"
+                  psql -c '\dt+'
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+{{- end }}

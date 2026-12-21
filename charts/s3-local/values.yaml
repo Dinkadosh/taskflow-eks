@@ -1,0 +1,23 @@
+image: chrislusf/seaweedfs:4.59   # open source (Apache-2.0), speaks the S3 API
+
+# Secret with AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+# The same keys are given to the backup Job, like an IAM user's keys.
+existingSecret: backup-s3-credentials
+
+# Buckets to create after install (like "aws s3 mb")
+buckets:
+  - taskflow-backups
+
+persistence:
+  size: 5Gi
+  storageClass: ""          # "" = cluster default
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+awsCliImage: amazon/aws-cli:2.44.6

@@ -1,8 +1,8 @@
 # CI/CD pipeline - runs on every push and pull request.
 #
 #   test ─┐
-#         ├─> build (+ security scan) ─> e2e (real Kubernetes in kind) ─> publish (main only)
-#   lint ─┘
+#         ├─> build (+ security scan) ─> e2e (real Kubernetes in kind,      ─> publish (main only)
+#   lint ─┘                                   smoke test + backup/restore drill)
 #
 # Key idea: "build once, deploy the same artifact".
 # The images are built ONE time in the build job, saved as files, and the exact
@@ -55,6 +55,7 @@ jobs:
           for c in frontend backend database; do
             helm lint charts/$c -f values/$c.yaml
           done
+          helm lint charts/s3-local
       - name: helm template (does every chart render?)
         run: |
           for c in frontend backend database; do
@@ -133,18 +134,26 @@ jobs:
 
       - uses: azure/setup-helm@v5
 
-      - name: Secret with random passwords (never stored anywhere)
+      - name: Secrets with random passwords (never stored anywhere)
         run: |
           kubectl create namespace production
+          kubectl create namespace storage
           kubectl create secret generic db-credentials -n production \
             --from-literal=username=app \
             --from-literal=password="$(openssl rand -hex 16)" \
             --from-literal=postgres-password="$(openssl rand -hex 16)"
+          key=$(openssl rand -hex 10); secret=$(openssl rand -hex 20)
+          for ns in storage production; do
+            kubectl create secret generic backup-s3-credentials -n $ns \
+              --from-literal=AWS_ACCESS_KEY_ID=$key --from-literal=AWS_SECRET_ACCESS_KEY=$secret
+          done
 
-      - name: helm install (database -> backend -> frontend)
+      - name: helm install (s3-local -> database -> backend -> frontend)
         run: |
+          helm install s3-local charts/s3-local -n storage --wait --timeout 5m
           helm dependency build charts/database
-          helm install database charts/database -n production --wait --timeout 10m
+          helm install database charts/database -n production --wait --timeout 10m \
+            -f values/local/database.yaml --set backup.enabled=true
           for s in backend frontend; do
             helm install $s charts/$s -n production --wait --timeout 5m \
               --set image.tag=ci --set image.pullPolicy=Never
@@ -168,6 +177,9 @@ jobs:
           curl -fsS http://localhost:8080/api/tasks | tee tasks.json
           grep -q '"from CI"' tasks.json
 
+      - name: Backup & restore drill (backup -> delete all rows -> restore -> verify)
+        run: bash tests/backup-restore-test.sh production
+
       - name: Debug info (only if something failed)
         if: failure()
         run: |
@@ -175,6 +187,7 @@ jobs:
           kubectl describe pods -n production
           kubectl logs -n production -l app.kubernetes.io/name=backend --tail=50 || true
           kubectl get events -n production --sort-by=.lastTimestamp | tail -30
+          kubectl logs -n storage deploy/s3-local --tail=30 || true
 
   # ---------------------------------------------------------------- 5. publish
   publish:

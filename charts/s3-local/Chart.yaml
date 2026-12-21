@@ -1,0 +1,8 @@
+# LOCAL ONLY: an S3-compatible object store, so backups work on minikube for free.
+# On AWS this chart is not installed - the backups go to a real S3 bucket.
+apiVersion: v2
+name: s3-local
+description: S3-compatible storage (SeaweedFS) standing in for AWS S3 in local/CI clusters
+type: application
+version: 0.1.0
+appVersion: "4.59"

@@ -1,0 +1,6 @@
+# minikube: backups go to the local S3 (SeaweedFS, charts/s3-local), with access keys
+# from a Secret. On AWS: real S3 and IRSA instead (values/production/database.yaml).
+backup:
+  s3:
+    endpoint: http://s3-local.storage:8333
+    existingSecret: backup-s3-credentials
