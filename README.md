@@ -32,7 +32,8 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 | Scaling | HPA, VPA, Karpenter |
 | Security | ExternalSecrets + AWS Secrets Manager, IRSA, non-root containers |
 | CI/CD | GitHub Actions, Trivy image scanning, kind (Kubernetes-in-Docker) e2e, GitHub Container Registry |
-| Operations | ExternalDNS + Route53, CronJob backups to S3 |
+| Backups | CronJob `pg_dump` → S3 (SeaweedFS locally, AWS S3 + IRSA in production), tested restore |
+| Operations | ExternalDNS + Route53 |
 
 ## Roadmap
 
@@ -40,9 +41,11 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 - [x] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local 3-node minikube cluster with node separation
 - [x] **Phase 3** — Helmfile (one-command deploy), Prometheus + Grafana dashboards + alerts, HPA (load-tested 2→10 pods) and VPA
 - [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a 3-node kind cluster, publish to GHCR
-- [ ] **Phase 5** — EKS infrastructure with Terraform (VPC, node groups, IRSA, S3, Secrets Manager)
-- [ ] **Phase 6** — ExternalSecrets, ExternalDNS, Karpenter, backups to S3
-- [ ] **Phase 7** — Full deployment from scratch + chaos testing
+- [x] **Phase 5** — Database backups: daily `pg_dump` CronJob to S3, one-command restore, backup alerts, and a backup → delete → restore drill that runs in CI
+- [ ] **Phase 6** — Chaos testing (pod / node failures)
+- [ ] **Phase 7** — EKS infrastructure as code with Terraform (VPC, node groups, IRSA, S3 lifecycle, Secrets Manager), ExternalSecrets, ExternalDNS, Karpenter
+
+> Phases 1–6 run entirely on a local cluster and in CI, at no cost. Every AWS-specific setting is already in `values/production/`.
 
 ## CI/CD Pipeline
 
@@ -56,7 +59,7 @@ lint (helm)   ──┘
 
 - **Build once, deploy the same artifact:** images are built once, saved as artifacts, and the exact same images are tested and published.
 - **Security gate:** Trivy fails the build on fixable CRITICAL CVEs (it caught real ones in the Nginx base image, see [docs/04-ci-cd.md](docs/04-ci-cd.md)).
-- **Real Kubernetes test:** a throwaway 3-node kind cluster with the same app/db node separation; the pipeline checks the database lands on the db node and creates a task through Nginx → API → Postgres.
+- **Real Kubernetes test:** a throwaway 3-node kind cluster with the same app/db node separation; the pipeline checks the database lands on the db node, creates a task through Nginx → API → Postgres, and runs a full backup → delete all rows → restore drill.
 - **Traceable images:** `ghcr.io/dinkadosh/taskflow-backend:<commit-sha>` and `taskflow-frontend:<commit-sha>`, pushed with the short-lived `GITHUB_TOKEN` and least-privilege permissions.
 
 ## Run Locally
@@ -101,7 +104,14 @@ kubectl create namespace monitoring
 kubectl create secret generic grafana-admin -n monitoring \
   --from-literal=admin-user=admin --from-literal=admin-password=<pw>
 
-# Everything (Prometheus/Grafana, metrics-server, VPA, database, backend, frontend)
+# Keys for the local S3 (same Secret in both namespaces: the storage and its client)
+kubectl create namespace storage
+for ns in storage production; do
+  kubectl create secret generic backup-s3-credentials -n $ns \
+    --from-literal=AWS_ACCESS_KEY_ID=<key> --from-literal=AWS_SECRET_ACCESS_KEY=<secret>
+done
+
+# Everything (Prometheus/Grafana, metrics-server, VPA, local S3, database + backups, backend, frontend)
 # in dependency order, with one command:
 helmfile -e local sync
 
@@ -117,6 +127,18 @@ kubectl apply -f tests/load-test.yaml
 kubectl get hpa -n production -w
 ```
 
+## Backups & Restore
+
+A daily CronJob dumps PostgreSQL (`pg_dump`, custom format, integrity-checked) and uploads it to S3. Restore is a suspended CronJob used as a template, so both are one command:
+
+```bash
+kubectl create job backup-now  --from=cronjob/database-backup  -n production
+kubectl create job restore-now --from=cronjob/database-restore -n production   # newest backup, one transaction
+bash tests/backup-restore-test.sh    # drill: backup -> delete every row -> restore -> verify
+```
+
+Locally, S3 is [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (`charts/s3-local`), so the same `aws s3` commands run for free; on EKS only the endpoint and credentials change (IRSA instead of keys). Prometheus alerts fire if a backup fails or the last success is older than 26 hours. Details: [docs/05-backups-and-restore.md](docs/05-backups-and-restore.md).
+
 ## Repository Layout
 
 ```
@@ -126,9 +148,11 @@ app/
 charts/
   frontend/    Deployment (+ nginx exporter sidecar), Service, Ingress, HPA, ServiceMonitor
   backend/     Deployment, ConfigMap, Secret reference, Service, Ingress, HPA, ServiceMonitor
-  database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity)
+  database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity),
+               backup CronJob + restore template
+  s3-local/    SeaweedFS: S3-compatible storage for local/CI backups
 values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
-tests/         Load test for the HPA, kind cluster config for CI
+tests/         HPA load test, backup/restore drill, kind cluster config for CI
 docs/          Design notes per phase
 .github/workflows/ci.yml   CI/CD pipeline
 helmfile.yaml.gotmpl   All releases + environments, deployed with one command
