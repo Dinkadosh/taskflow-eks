@@ -1,5 +1,7 @@
 # TaskFlow on EKS — Production-Grade Kubernetes Stack
 
+[![CI](https://github.com/Dinkadosh/taskflow-eks/actions/workflows/ci.yml/badge.svg)](https://github.com/Dinkadosh/taskflow-eks/actions/workflows/ci.yml)
+
 A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed to **AWS EKS** the way production teams do it: Helm charts per service, one-command deployment with Helmfile, monitoring, autoscaling, automated backups, and secrets that never touch Git.
 
 > The application is intentionally small. The focus of this project is the **infrastructure and operations** around it.
@@ -29,6 +31,7 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 | Observability | Prometheus, Grafana, Alertmanager |
 | Scaling | HPA, VPA, Karpenter |
 | Security | ExternalSecrets + AWS Secrets Manager, IRSA, non-root containers |
+| CI/CD | GitHub Actions, Trivy image scanning, kind (Kubernetes-in-Docker) e2e, GitHub Container Registry |
 | Operations | ExternalDNS + Route53, CronJob backups to S3 |
 
 ## Roadmap
@@ -36,10 +39,25 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 - [x] **Phase 1** — Application, Dockerfiles, docker-compose, tests
 - [x] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local 3-node minikube cluster with node separation
 - [x] **Phase 3** — Helmfile (one-command deploy), Prometheus + Grafana dashboards + alerts, HPA (load-tested 2→10 pods) and VPA
-- [ ] **Phase 4** — EKS infrastructure with Terraform (VPC, node groups, IRSA, S3, Secrets Manager)
-- [ ] **Phase 5** — ExternalSecrets, ExternalDNS, Karpenter, backups to S3
-- [ ] **Phase 6** — CI/CD pipeline
+- [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a 3-node kind cluster, publish to GHCR
+- [ ] **Phase 5** — EKS infrastructure with Terraform (VPC, node groups, IRSA, S3, Secrets Manager)
+- [ ] **Phase 6** — ExternalSecrets, ExternalDNS, Karpenter, backups to S3
 - [ ] **Phase 7** — Full deployment from scratch + chaos testing
+
+## CI/CD Pipeline
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+```
+test (pytest) ──┐
+                ├─► build + Trivy scan ─► e2e on kind ─► publish to ghcr.io (main only)
+lint (helm)   ──┘
+```
+
+- **Build once, deploy the same artifact:** images are built once, saved as artifacts, and the exact same images are tested and published.
+- **Security gate:** Trivy fails the build on fixable CRITICAL CVEs (it caught real ones in the Nginx base image, see [docs/04-ci-cd.md](docs/04-ci-cd.md)).
+- **Real Kubernetes test:** a throwaway 3-node kind cluster with the same app/db node separation; the pipeline checks the database lands on the db node and creates a task through Nginx → API → Postgres.
+- **Traceable images:** `ghcr.io/dinkadosh/taskflow-backend:<commit-sha>` and `taskflow-frontend:<commit-sha>`, pushed with the short-lived `GITHUB_TOKEN` and least-privilege permissions.
 
 ## Run Locally
 
@@ -110,8 +128,9 @@ charts/
   backend/     Deployment, ConfigMap, Secret reference, Service, Ingress, HPA, ServiceMonitor
   database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity)
 values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
-tests/         Load test for the HPA
+tests/         Load test for the HPA, kind cluster config for CI
 docs/          Design notes per phase
+.github/workflows/ci.yml   CI/CD pipeline
 helmfile.yaml.gotmpl   All releases + environments, deployed with one command
 docker-compose.yml
 ```
