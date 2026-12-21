@@ -42,7 +42,7 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 - [x] **Phase 3** — Helmfile (one-command deploy), Prometheus + Grafana dashboards + alerts, HPA (load-tested 2→10 pods) and VPA
 - [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a 3-node kind cluster, publish to GHCR
 - [x] **Phase 5** — Database backups: daily `pg_dump` CronJob to S3, one-command restore, backup alerts, and a backup → delete → restore drill that runs in CI
-- [ ] **Phase 6** — Chaos testing (pod / node failures)
+- [x] **Phase 6** — Chaos testing: pod kills, node drain and database kill under live traffic; the fixes they drove (PDB, topology spread, graceful shutdown) — runs in CI
 - [ ] **Phase 7** — EKS infrastructure as code with Terraform (VPC, node groups, IRSA, S3 lifecycle, Secrets Manager), ExternalSecrets, ExternalDNS, Karpenter
 
 > Phases 1–6 run entirely on a local cluster and in CI, at no cost. Every AWS-specific setting is already in `values/production/`.
@@ -139,6 +139,19 @@ bash tests/backup-restore-test.sh    # drill: backup -> delete every row -> rest
 
 Locally, S3 is [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (`charts/s3-local`), so the same `aws s3` commands run for free; on EKS only the endpoint and credentials change (IRSA instead of keys). Prometheus alerts fire if a backup fails or the last success is older than 26 hours. Details: [docs/05-backups-and-restore.md](docs/05-backups-and-restore.md).
 
+## Chaos Testing
+
+`tests/chaos-test.sh` breaks the system on purpose while a probe pod calls the app through Nginx → API → Postgres 5 times a second and counts failed requests:
+
+| Experiment | First run | After the fixes |
+|---|---|---|
+| Kill a backend pod | 0 failed | 0 failed |
+| Kill a frontend pod | 0 failed | 0 failed |
+| Drain an app node | **2 failed** — all replicas sat on one node | **0 failed** |
+| Kill the database pod | ~15 s outage, self-recovered, no data lost | ~14 s outage (single instance, by design), self-recovered, no data lost |
+
+The fixes, now in both app charts: a **PodDisruptionBudget**, **topologySpreadConstraints** across app nodes (`DoNotSchedule` + `matchLabelKeys: [pod-template-hash]`), and a **preStop sleep** so the Service stops routing to a pod before it shuts down. Details: [docs/06-chaos-testing.md](docs/06-chaos-testing.md).
+
 ## Repository Layout
 
 ```
@@ -152,7 +165,7 @@ charts/
                backup CronJob + restore template
   s3-local/    SeaweedFS: S3-compatible storage for local/CI backups
 values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
-tests/         HPA load test, backup/restore drill, kind cluster config for CI
+tests/         HPA load test, backup/restore drill, chaos tests, kind cluster config for CI
 docs/          Design notes per phase
 .github/workflows/ci.yml   CI/CD pipeline
 helmfile.yaml.gotmpl   All releases + environments, deployed with one command
