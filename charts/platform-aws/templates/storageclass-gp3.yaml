@@ -1,0 +1,19 @@
+# EKS has no gp3 StorageClass out of the box. gp3 = newer EBS disks, cheaper and
+# faster than gp2. Postgres and Prometheus ask for "gp3" (values/production/*.yaml).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .Values.storageClass.name }}
+  {{- if .Values.storageClass.default }}
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+  {{- end }}
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+# Create the disk only when the pod is scheduled, in the SAME availability zone
+# as its node (an EBS disk can't attach across zones).
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain   # deleting the PVC does NOT delete the database disk

@@ -1,0 +1,12 @@
+# Karpenter's IAM role is linked by EKS Pod Identity (Terraform), so no annotation here.
+settings:
+  clusterName: taskflow
+  interruptionQueue: taskflow   # terraform output karpenter_queue_name
+serviceAccount:
+  name: karpenter
+# Karpenter must NOT run on a node it manages (it could remove its own node).
+# The chart's default affinity already requires "karpenter.sh/nodepool DoesNotExist",
+# so it lands on the fixed app node group from Terraform.
+nodeSelector:
+  role: app
+replicas: 2

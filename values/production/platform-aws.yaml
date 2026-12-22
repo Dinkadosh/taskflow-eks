@@ -1,0 +1,4 @@
+clusterName: taskflow
+region: us-east-1
+karpenter:
+  nodeRoleName: <KARPENTER_NODE_ROLE>   # terraform output karpenter_node_role_name

@@ -1,0 +1,16 @@
+# ExternalDNS watches Ingresses and writes their hostnames into Route53.
+provider:
+  name: aws
+serviceAccount:
+  name: external-dns
+  annotations:
+    # terraform output external_dns_role_arn (only exists when domain_name is set)
+    eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/taskflow-external-dns
+domainFilters:
+  - example.com            # <- your domain; ExternalDNS touches nothing else
+policy: upsert-only        # create and update records, never delete one it didn't make
+txtOwnerId: taskflow       # marks the records as ours (TXT record next to each one)
+sources:
+  - ingress
+nodeSelector:
+  role: app

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-aws
+description: EKS-only cluster objects - gp3 disks, secrets from AWS Secrets Manager, Karpenter node pool
+type: application
+version: 0.1.0

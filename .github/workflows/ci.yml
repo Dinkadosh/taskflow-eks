@@ -2,7 +2,10 @@
 #
 #   test ─┐
 #         ├─> build (+ security scan) ─> e2e (real Kubernetes in kind,      ─> publish (main only)
-#   lint ─┘                                   smoke test + backup/restore drill)
+#   lint ─┘                                   smoke test, backup/restore drill, chaos tests)
+#
+#   terraform (fmt + validate + security scan) runs on its own, in parallel.
+#   It never touches AWS: no credentials, no plan, no apply.
 #
 # Key idea: "build once, deploy the same artifact".
 # The images are built ONE time in the build job, saved as files, and the exact
@@ -56,12 +59,42 @@ jobs:
             helm lint charts/$c -f values/$c.yaml
           done
           helm lint charts/s3-local
+          helm lint charts/platform-aws --set karpenter.nodeRoleName=ci
       - name: helm template (does every chart render?)
         run: |
           for c in frontend backend database; do
             helm template $c charts/$c -f values/$c.yaml > /dev/null
             echo "$c renders OK"
           done
+
+  # ---------------------------------------------------------------- terraform
+  terraform:
+    name: Terraform checks (no AWS access)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+      - name: terraform fmt (is the code formatted?)
+        run: terraform fmt -check -recursive
+      - name: terraform init (download providers + modules, no state backend)
+        run: terraform init -backend=false -input=false
+      - name: terraform validate (is the code correct?)
+        run: terraform validate
+      - name: Trivy IaC scan (security misconfigurations)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: HIGH,CRITICAL
+          trivyignores: infra/terraform/.trivyignore   # accepted findings, each with a reason
+          # scan our code AND the modules it uses, but not the modules' example folders
+          skip-dirs: infra/terraform/.terraform/modules/eks/examples,infra/terraform/.terraform/modules/karpenter/examples
+          exit-code: "1"
 
   # ---------------------------------------------------------------- 3. build
   build:

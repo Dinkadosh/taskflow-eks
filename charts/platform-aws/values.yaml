@@ -1,0 +1,20 @@
+# Filled from `terraform output` (see infra/terraform/outputs.tf).
+clusterName: taskflow
+region: us-east-1
+
+storageClass:
+  name: gp3
+  default: true
+
+externalSecrets:
+  # The secret Terraform created in AWS Secrets Manager
+  dbSecretName: taskflow/db-credentials
+  # ...is copied into this Kubernetes Secret (the name the charts already use)
+  targetNamespace: production
+  targetSecret: db-credentials
+  refreshInterval: 1h
+
+karpenter:
+  nodeRoleName: ""          # terraform output karpenter_node_role_name
+  cpuLimit: 32              # never more than 32 vCPUs of Karpenter nodes in total
+  capacityTypes: [spot, on-demand]   # Spot first = up to ~70% cheaper; on-demand if no Spot

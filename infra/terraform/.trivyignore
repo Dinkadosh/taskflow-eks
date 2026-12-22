@@ -1,0 +1,17 @@
+# Trivy findings we accept on purpose. Each one has a reason - an ignore without
+# a reason is just hiding a problem. Used by CI: trivy config --ignorefile ...
+
+# AWS-0040 "Public cluster access is enabled"
+# We run kubectl from a laptop with no VPN. The endpoint only accepts the IPs in
+# var.api_allowed_cidrs (AWS-0041 is fixed, not ignored) and every call needs IAM auth.
+AWS-0040
+
+# AWS-0104 "Security group allows unrestricted egress"
+# Nodes must reach ECR / GHCR / Docker Hub to pull images and AWS APIs. They sit in
+# private subnets with no inbound access from the internet.
+AWS-0104
+
+# AWS-0132 "Bucket does not encrypt with a customer managed key (KMS)"
+# Backups ARE encrypted (SSE-S3, AES-256, keys managed by AWS). A customer key adds
+# cost and key management; worth it for regulated data, not for this project.
+AWS-0132
