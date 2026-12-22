@@ -43,9 +43,9 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 - [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a 3-node kind cluster, publish to GHCR
 - [x] **Phase 5** — Database backups: daily `pg_dump` CronJob to S3, one-command restore, backup alerts, and a backup → delete → restore drill that runs in CI
 - [x] **Phase 6** — Chaos testing: pod kills, node drain and database kill under live traffic; the fixes they drove (PDB, topology spread, graceful shutdown) — runs in CI
-- [ ] **Phase 7** — EKS infrastructure as code with Terraform (VPC, node groups, IRSA, S3 lifecycle, Secrets Manager), ExternalSecrets, ExternalDNS, Karpenter
+- [x] **Phase 7** — Terraform for EKS (VPC, app + tainted db node groups, IRSA, S3 lifecycle, Secrets Manager, Karpenter IAM) and the production add-ons (ExternalSecrets, ExternalDNS, Karpenter) — validated and security-scanned in CI, **not applied**
 
-> Phases 1–6 run entirely on a local cluster and in CI, at no cost. Every AWS-specific setting is already in `values/production/`.
+> Everything runs at no cost: phases 1–6 on a local cluster and in CI, and the AWS code is checked by `terraform validate` and a Trivy IaC scan without touching an AWS account. Running it on AWS is `terraform apply` + `helmfile -e production sync` (see below).
 
 ## CI/CD Pipeline
 
@@ -152,6 +152,30 @@ Locally, S3 is [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (`charts/s3-l
 
 The fixes, now in both app charts: a **PodDisruptionBudget**, **topologySpreadConstraints** across app nodes (`DoNotSchedule` + `matchLabelKeys: [pod-template-hash]`), and a **preStop sleep** so the Service stops routing to a pod before it shuts down. Details: [docs/06-chaos-testing.md](docs/06-chaos-testing.md).
 
+## Infrastructure as Code (Terraform)
+
+`infra/terraform/` builds the AWS side. It is **validated and scanned in CI but has not been applied** — the project deliberately stays free.
+
+| File | Creates |
+|---|---|
+| `vpc.tf` | VPC across 2 AZs, public subnets (load balancers, NAT) and private subnets (all nodes), single NAT gateway |
+| `eks.tf` | EKS cluster + `app` node group (`role=app`) and `db` node group (`role=db`, taint `workload=database:NoSchedule`) — the same layout as minikube, so the charts run unchanged; EBS CSI driver with IRSA |
+| `backups.tf` | Private, encrypted S3 bucket; lifecycle Standard → IA (30 d) → Glacier (60 d) → delete (90 d); IRSA role allowed only `Get/PutObject` on `postgres/*` |
+| `secrets.tf` | DB credentials in Secrets Manager + IRSA role for ExternalSecrets (read that one secret) |
+| `dns.tf`, `karpenter.tf` | IRSA for ExternalDNS (only with a domain); Karpenter controller/node IAM, Pod Identity, SQS interruption queue |
+
+The API endpoint only accepts `api_allowed_cidrs`, and a validation rule rejects `0.0.0.0/0` — added after the Trivy scan flagged an open endpoint. The remaining accepted findings are listed with their reasons in `infra/terraform/.trivyignore`.
+
+```bash
+cd infra/terraform && cp example.tfvars terraform.tfvars   # set your IP
+terraform init && terraform plan && terraform apply        # ~$0.30/hour while running
+$(terraform output -raw configure_kubectl)
+helmfile -e production sync                                # after copying role ARNs into values/production/
+terraform destroy                                          # when done
+```
+
+Details: [docs/07-terraform-and-aws.md](docs/07-terraform-and-aws.md).
+
 ## Repository Layout
 
 ```
@@ -164,6 +188,8 @@ charts/
   database/    Wrapper chart around Bitnami PostgreSQL (tolerations + required node affinity),
                backup CronJob + restore template
   s3-local/    SeaweedFS: S3-compatible storage for local/CI backups
+  platform-aws/  EKS only: gp3 StorageClass, ExternalSecret, Karpenter EC2NodeClass + NodePool
+infra/terraform/  VPC, EKS, S3 backups, IRSA roles, Secrets Manager, Karpenter IAM
 values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
 tests/         HPA load test, backup/restore drill, chaos tests, kind cluster config for CI
 docs/          Design notes per phase
