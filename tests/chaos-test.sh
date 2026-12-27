@@ -100,6 +100,13 @@ if [ "$f" -eq 0 ]; then pass "users saw no errors during the drain"; else fail "
 if [ "$on_db" -eq 0 ]; then pass "no app pod moved onto the db node (taint works)"; else fail "$on_db app pods landed on the db node"; fi
 if [ "$on_drained" -eq 0 ]; then pass "no app pod left on the drained node"; else fail "$on_drained app pods still on $node"; fi
 
+# Kubernetes never moves running pods back to a node that returned, so both replicas
+# would stay on one node. A rolling restart spreads them again (no downtime).
+for app in backend frontend; do
+  kubectl rollout restart "deployment/$app" -n "$NS" >/dev/null
+  wait_ready "deployment/$app"
+done
+
 # ======================================================== 4: kill the database
 say "Kill the database pod"
 sql "INSERT INTO tasks (title, done, created_at) VALUES ('chaos-marker-$RUN', false, now())" >/dev/null

@@ -1,12 +1,27 @@
-# TaskFlow on EKS — Production-Grade Kubernetes Stack
+# TaskFlow — Production-Style Kubernetes Stack (EKS-ready)
 
 [![CI](https://github.com/Dinkadosh/taskflow-eks/actions/workflows/ci.yml/badge.svg)](https://github.com/Dinkadosh/taskflow-eks/actions/workflows/ci.yml)
 
-A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed to **AWS EKS** the way production teams do it: Helm charts per service, one-command deployment with Helmfile, monitoring, autoscaling, automated backups, and secrets that never touch Git.
+A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) run on Kubernetes the way production teams do it: Helm charts per service, one-command deployment with Helmfile, monitoring, autoscaling, tested backups, chaos tests, and secrets that never touch Git.
 
 > The application is intentionally small. The focus of this project is the **infrastructure and operations** around it.
 
+**What runs where:** everything runs and is tested on a local 3-node cluster (minikube), and the application, database and backups again on a throwaway cluster (kind) on every push. The AWS side (Terraform for EKS, ExternalSecrets, ExternalDNS, Karpenter) is written, validated and security-scanned, but **not applied**, to keep the project free.
+
+| Measured, not assumed | |
+|---|---|
+| Clean install | Empty cluster to running system in 5 minutes, one `helmfile sync` |
+| Verification | 35 automated checks pass ([`tests/verify.sh`](tests/verify.sh)) |
+| Autoscaling | Backend scales 2 → 10 pods under load |
+| Node drain, pod kills | 0 failed requests |
+| Database kill | ~14 s outage, recovers by itself, no data lost |
+| Backup | Backup → delete every row → restore, on every push |
+
+![Backend dashboard during the load test: the HPA scaled to 10 pods](docs/images/grafana-backend.png)
+
 ## Architecture
+
+The target layout on AWS. Locally the same charts run with SeaweedFS instead of S3, hand-made Secrets instead of Secrets Manager, and `kubectl port-forward` instead of the load balancer.
 
 ```
                  Route53 (ExternalDNS)
@@ -40,10 +55,11 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 - [x] **Phase 1** — Application, Dockerfiles, docker-compose, tests
 - [x] **Phase 2** — Helm charts (frontend, backend, database wrapper) on a local 3-node minikube cluster with node separation
 - [x] **Phase 3** — Helmfile (one-command deploy), Prometheus + Grafana dashboards + alerts, HPA (load-tested 2→10 pods) and VPA
-- [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a 3-node kind cluster, publish to GHCR
+- [x] **Phase 4** — CI/CD: tests, chart lint, image build + Trivy scan, e2e deploy on a kind cluster, publish to GHCR
 - [x] **Phase 5** — Database backups: daily `pg_dump` CronJob to S3, one-command restore, backup alerts, and a backup → delete → restore drill that runs in CI
 - [x] **Phase 6** — Chaos testing: pod kills, node drain and database kill under live traffic; the fixes they drove (PDB, topology spread, graceful shutdown) — runs in CI
 - [x] **Phase 7** — Terraform for EKS (VPC, app + tainted db node groups, IRSA, S3 lifecycle, Secrets Manager, Karpenter IAM) and the production add-ons (ExternalSecrets, ExternalDNS, Karpenter) — validated and security-scanned in CI, **not applied**
+- [x] **Phase 8** — Clean install from an empty cluster with one command, and an automated verification checklist
 
 > Everything runs at no cost: phases 1–6 on a local cluster and in CI, and the AWS code is checked by `terraform validate` and a Trivy IaC scan without touching an AWS account. Running it on AWS is `terraform apply` + `helmfile -e production sync` (see below).
 
@@ -52,6 +68,8 @@ A three-tier application (Nginx frontend, FastAPI backend, PostgreSQL) deployed 
 Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 ```
+terraform (fmt, validate, Trivy scan) ─ runs on its own, no AWS access
+
 test (pytest) ──┐
                 ├─► build + Trivy scan ─► e2e on kind ─► publish to ghcr.io (main only)
 lint (helm)   ──┘
@@ -59,7 +77,7 @@ lint (helm)   ──┘
 
 - **Build once, deploy the same artifact:** images are built once, saved as artifacts, and the exact same images are tested and published.
 - **Security gate:** Trivy fails the build on fixable CRITICAL CVEs (it caught real ones in the Nginx base image, see [docs/04-ci-cd.md](docs/04-ci-cd.md)).
-- **Real Kubernetes test:** a throwaway 3-node kind cluster with the same app/db node separation; the pipeline checks the database lands on the db node, creates a task through Nginx → API → Postgres, and runs a full backup → delete all rows → restore drill.
+- **Real Kubernetes test:** a throwaway kind cluster with the same app/db node separation; the pipeline checks the database lands on the db node, creates a task through Nginx → API → Postgres, runs a full backup → delete all rows → restore drill, and then the chaos tests.
 - **Traceable images:** `ghcr.io/dinkadosh/taskflow-backend:<commit-sha>` and `taskflow-frontend:<commit-sha>`, pushed with the short-lived `GITHUB_TOKEN` and least-privilege permissions.
 
 ## Run Locally
@@ -85,40 +103,26 @@ pytest -q
 
 A 3-node cluster that mirrors the EKS layout: two `role=app` nodes and one `role=db` node tainted `workload=database:NoSchedule`.
 
+Needs Docker, minikube, kubectl, Helm (with the helm-diff plugin) and Helmfile. On Windows, run it in Git Bash.
+
 ```bash
-minikube start -p taskflow --driver=docker --nodes 3
-kubectl label node taskflow taskflow-m02 role=app
-kubectl label node taskflow-m03 role=db
-kubectl taint node taskflow-m03 workload=database:NoSchedule
-
-docker build -t taskflow-backend:1.0.0 app/backend
-docker build -t taskflow-frontend:1.0.0 app/frontend
-minikube -p taskflow image load taskflow-backend:1.0.0
-minikube -p taskflow image load taskflow-frontend:1.0.0
-
-kubectl create namespace production
-kubectl create secret generic db-credentials -n production \
-  --from-literal=username=app --from-literal=password=<pw> --from-literal=postgres-password=<admin-pw>
-
-kubectl create namespace monitoring
-kubectl create secret generic grafana-admin -n monitoring \
-  --from-literal=admin-user=admin --from-literal=admin-password=<pw>
-
-# Keys for the local S3 (same Secret in both namespaces: the storage and its client)
-kubectl create namespace storage
-for ns in storage production; do
-  kubectl create secret generic backup-s3-credentials -n $ns \
-    --from-literal=AWS_ACCESS_KEY_ID=<key> --from-literal=AWS_SECRET_ACCESS_KEY=<secret>
-done
-
-# Everything (Prometheus/Grafana, metrics-server, VPA, local S3, database + backups, backend, frontend)
-# in dependency order, with one command:
-helmfile -e local sync
-
-kubectl get pods -n production -o wide   # DB on the db node, apps on app nodes
-kubectl port-forward -n production svc/frontend 8080:80
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+bash scripts/setup-local.sh     # cluster, labels + taint, images, random secrets, then one `helmfile -e local sync`
+bash tests/verify.sh            # the checklist: node separation, app, monitoring, autoscaling, backups
+bash tests/verify.sh --full     # + restore drill, chaos tests, load test (~15 min)
 ```
+
+Open it:
+
+```bash
+kubectl port-forward -n production svc/frontend 8080:80                       # http://localhost:8080
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80  # http://localhost:3000
+```
+
+| The app | Database dashboard |
+|---|---|
+| ![TaskFlow web page](docs/images/app.png) | ![PostgreSQL dashboard](docs/images/grafana-database.png) |
+
+Details: [docs/08-clean-install-and-checklist.md](docs/08-clean-install-and-checklist.md).
 
 Load test (HPA scales the backend from 2 to 10 pods):
 
@@ -191,8 +195,9 @@ charts/
   platform-aws/  EKS only: gp3 StorageClass, ExternalSecret, Karpenter EC2NodeClass + NodePool
 infra/terraform/  VPC, EKS, S3 backups, IRSA roles, Secrets Manager, Karpenter IAM
 values/        Helmfile values: shared, local/ (minikube) and production/ (EKS)
-tests/         HPA load test, backup/restore drill, chaos tests, kind cluster config for CI
-docs/          Design notes per phase
+scripts/       setup-local.sh: from nothing to a running system
+tests/         verify.sh checklist, HPA load test, backup/restore drill, chaos tests, kind config for CI
+docs/          Design notes and interview Q&A per phase (Hebrew)
 .github/workflows/ci.yml   CI/CD pipeline
 helmfile.yaml.gotmpl   All releases + environments, deployed with one command
 docker-compose.yml

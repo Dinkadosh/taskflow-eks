@@ -28,3 +28,9 @@ def test_metrics_exposed(client):
     assert "http_requests_total" in body
     assert "http_requests_inprogress" in body
     assert 'handler="/healthz"' not in body  # probes are not counted as traffic
+
+
+def test_latency_buckets_below_100ms(client):
+    # Without small buckets, Grafana's latency percentiles are invented, not measured
+    client.get("/api/tasks")
+    assert 'handler="/api/tasks",le="0.025"' in client.get("/metrics").text

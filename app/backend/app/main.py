@@ -46,7 +46,12 @@ app = FastAPI(title="TaskFlow API", lifespan=lifespan)
 Instrumentator(
     should_instrument_requests_inprogress=True,
     excluded_handlers=["/metrics", "/healthz", "/readyz"],  # don't count probes/scrapes as traffic
-).instrument(app).expose(app, include_in_schema=False)
+).instrument(
+    app,
+    # The default buckets start at 100 ms, but this API answers in ~20 ms: every request
+    # fell in the first bucket and Grafana showed a made-up p50 of exactly 50 ms.
+    latency_lowr_buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+).expose(app, include_in_schema=False)
 
 
 class TaskCreate(BaseModel):

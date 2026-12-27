@@ -17,7 +17,7 @@
       "type": "stat", "title": "Database size",
       "gridPos": { "x": 6, "y": 0, "w": 6, "h": 5 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "fixed", "fixedColor": "blue" } } },
       "targets": [{ "refId": "A", "expr": "max(pg_database_size_bytes{datname=\"tasks\"})" }]
     },
     {
@@ -29,6 +29,7 @@
     },
     {
       "type": "timeseries", "title": "Transactions per second (query rate)",
+      "description": "Rollbacks here are normal, not errors: a read-only request has nothing to commit, so SQLAlchemy ends its transaction with ROLLBACK.",
       "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
@@ -40,7 +41,7 @@
       "type": "timeseries", "title": "Disk usage of the data volume (%)",
       "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "percent" } },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "noValue": "Not available on minikube (its disks do not report usage). Works on EKS with EBS." } },
       "targets": [{ "refId": "A", "legendFormat": "{{persistentvolumeclaim}}",
         "expr": "100 * kubelet_volume_stats_used_bytes{persistentvolumeclaim=~\"data-database-postgresql-.*\"} / kubelet_volume_stats_capacity_bytes{persistentvolumeclaim=~\"data-database-postgresql-.*\"}" }]
     },

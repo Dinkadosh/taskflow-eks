@@ -83,7 +83,7 @@ frontend-...            taskflow       ← שרת אפליקציה
 ### 4. סיסמאות – אף פעם לא ב-Git
 - ה-Backend וה-DB קוראים את הסיסמאות מ-Secret בשם `db-credentials`.
 - **מקומית** יצרנו אותו ידנית עם `kubectl create secret` וסיסמאות אקראיות.
-- **ב-EKS** (שלב 5) ExternalSecrets ייצור אותו אוטומטית מ-AWS Secrets Manager.
+- **ב-EKS** (שלב 7) ExternalSecrets ייצור אותו אוטומטית מ-AWS Secrets Manager.
 - ה-Charts רק **מפנים** לשם ה-Secret – הם לא מכילים אותו.
 
 ### 5. Default values = פיתוח, Production = קבצים נפרדים
@@ -98,6 +98,8 @@ frontend-...            taskflow       ← שרת אפליקציה
 
 ## איך מריצים (מאפס)
 
+> היום יש סקריפט אחד שעושה את הכל: `bash scripts/setup-local.sh` (שלב 8). הפקודות כאן מראות מה קורה בפנים, צעד אחרי צעד.
+
 ```powershell
 # 1. cluster עם 3 nodes
 minikube start -p taskflow --driver=docker --nodes 3 --cpus 2 --memory 3072
@@ -108,9 +110,9 @@ kubectl label node taskflow-m03 role=db
 kubectl taint node taskflow-m03 workload=database:NoSchedule
 
 # 3. בניית images וטעינה ל-minikube
-docker build -t taskflow-backend:1.0.0 app/backend
+docker build -t taskflow-backend:1.2.0 app/backend
 docker build -t taskflow-frontend:1.0.0 app/frontend
-minikube -p taskflow image load taskflow-backend:1.0.0
+minikube -p taskflow image load taskflow-backend:1.2.0
 minikube -p taskflow image load taskflow-frontend:1.0.0
 
 # 4. namespace + secret (סיסמאות משלך - לא נשמרות ב-Git)

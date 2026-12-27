@@ -53,4 +53,5 @@ test "$AFTER" = "$BEFORE"
 test "$MARKER" = "1"
 
 kubectl delete job "database-backup-$RUN" "database-restore-$RUN" -n "$NS" --wait=false >/dev/null
+sql "DELETE FROM tasks WHERE title = 'backup-marker-$RUN'" >/dev/null   # leave no test data behind
 echo "PASS: backup and restore work"
